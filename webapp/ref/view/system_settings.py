@@ -30,6 +30,14 @@ def field_to_str(_, field):
 class GeneralSettings(Form):
     regestration_enabled = BooleanField(
         'Allow users to register.')
+    operation_mode = SelectField(
+        'Enable operation mode',
+        choices=[
+            ('registration', 'Registration'),
+            ('self_assessment', 'Self assessment (pre-semester)'),
+            ('scoreboard', "Scoreboard")
+        ]
+    )
     submit = SubmitField('Save')
     course_name = StringField('Course Name')
     allow_submission_deletion = BooleanField(
@@ -90,6 +98,7 @@ def view_system_settings():
     general_settings_form = GeneralSettings(request.form, prefix='general_settings_form')
     general_settings_mapping = [
         (SystemSettingsManager.REGESTRATION_ENABLED, general_settings_form.regestration_enabled),
+        (SystemSettingsManager.OPERATION_MODE, general_settings_form.operation_mode),
         (SystemSettingsManager.COURSE_NAME, general_settings_form.course_name),
         (SystemSettingsManager.SUBMISSION_ALLOW_DELETE, general_settings_form.allow_submission_deletion),
         (SystemSettingsManager.SUBMISSION_DISABLED, general_settings_form.disable_submission),

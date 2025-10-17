@@ -26,6 +26,12 @@ System Settings
                 </div>
             </div>
             <div class="col-md-12">
+                <label for="{{ general_settings_form.operation_mode.id }}">{{ general_settings_form.operation_mode.label }}</label>
+                <div class="form-group">
+                    {{ general_settings_form.operation_mode() }}
+                </div>
+            </div>
+            <div class="col-md-12">
                 <div class="form-group">
                     {{ wtf_utils.render_field(general_settings_form.allow_submission_deletion, "checkbox") }}
                 </div>

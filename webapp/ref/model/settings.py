@@ -62,6 +62,7 @@ default_ssh_welcome_msg = """
 
 class SystemSettingsManager():
     REGESTRATION_ENABLED = Setting('REGESTRATION_ENABLED', bool, True)
+    OPERATION_MODE = Setting('OPERATION_MODE', str, 'registration')
     MAINTENANCE_ENABLED = Setting('MAINTENANCE_ENABLED', bool, False)
     SUBMISSION_DISABLED = Setting('SUBMISSION_DISABLED', bool, False)
     SUBMISSION_ALLOW_DELETE = Setting('SUBMISSION_ALLOW_DELETE', bool, False)

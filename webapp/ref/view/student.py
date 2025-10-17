@@ -50,6 +50,10 @@ DOWNLOAD_LINK_SIGN_SALT = "dl-keys"
 MAT_REGEX = r"^[0-9]+$"
 GROUP_REGEX = r"^[a-zA-Z0-9-_]+$"
 
+STUDENT_DEFAULT_ROUTES = {
+    "registration": "ref.student_getkey",
+}
+
 log = LocalProxy(lambda: current_app.logger)
 
 
@@ -525,4 +529,6 @@ def student_default_routes():
     """
     Redirect some urls to the key retrival form.
     """
-    return redirect(url_for("ref.student_getkey"))
+    mode = SystemSettingsManager.OPERATION_MODE.value
+    return redirect(url_for(STUDENT_DEFAULT_ROUTES[mode]))
+    
