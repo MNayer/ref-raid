@@ -30,20 +30,25 @@ def field_to_str(_, field):
 class GeneralSettings(Form):
     regestration_enabled = BooleanField(
         'Allow users to register.')
-    operation_mode = SelectField(
-        'Enable operation mode',
+    landing_page = SelectField(
+        'Select landing page',
         choices=[
             ('registration', 'Registration'),
-            ('self_assessment', 'Self assessment (pre-semester)'),
+            ('self_assessment', 'Self-assessment'),
             ('scoreboard', "Scoreboard")
         ]
     )
     submit = SubmitField('Save')
     course_name = StringField('Course Name')
+    course_semester = StringField('Course Semester')
+    course_description = StringField('Course Description')
     allow_submission_deletion = BooleanField(
         'Allow admins to delete submissions')
     maintenance_enabled = BooleanField(
         'Enable maintenance mode: Disallow any new access by non admin users. Beware: Already established connections are not closed.'
+        )
+    demo_mode_enabled = BooleanField(
+        'Enable demo mode'
         )
     disable_submission = BooleanField('Disable submission for instances.')
     hide_ongoing_exercises_for_grading_assistant = BooleanField(
@@ -98,13 +103,16 @@ def view_system_settings():
     general_settings_form = GeneralSettings(request.form, prefix='general_settings_form')
     general_settings_mapping = [
         (SystemSettingsManager.REGESTRATION_ENABLED, general_settings_form.regestration_enabled),
-        (SystemSettingsManager.OPERATION_MODE, general_settings_form.operation_mode),
+        (SystemSettingsManager.LANDING_PAGE, general_settings_form.landing_page),
         (SystemSettingsManager.COURSE_NAME, general_settings_form.course_name),
+        (SystemSettingsManager.COURSE_DESCRIPTION, general_settings_form.course_description),
+        (SystemSettingsManager.COURSE_SEMESTER, general_settings_form.course_semester),
         (SystemSettingsManager.SUBMISSION_ALLOW_DELETE, general_settings_form.allow_submission_deletion),
         (SystemSettingsManager.SUBMISSION_DISABLED, general_settings_form.disable_submission),
         (SystemSettingsManager.SUBMISSION_HIDE_ONGOING, general_settings_form.hide_ongoing_exercises_for_grading_assistant),
         (SystemSettingsManager.TIMEZONE, general_settings_form.timezone),
         (SystemSettingsManager.MAINTENANCE_ENABLED, general_settings_form.maintenance_enabled),
+        (SystemSettingsManager.DEMO_MODE_ENABLED, general_settings_form.demo_mode_enabled),
         (SystemSettingsManager.TELEGRAM_LOGGER_TOKEN, general_settings_form.telegram_logger_token),
         (SystemSettingsManager.TELEGRAM_LOGGER_CHANNEL_ID, general_settings_form.telegram_logger_channel_id),
     ]

@@ -22,13 +22,24 @@ System Settings
             </div>
             <div class="col-md-12">
                 <div class="form-group">
+                    {{ wtf_utils.render_field(general_settings_form.course_semester, "text") }}
+                </div>
+            </div>
+            <div class="col-md-12">
+                <div class="form-group">
+                    {{ wtf_utils.render_textarea(general_settings_form.course_description, style="font-family: monospace") }}
+                </div>
+            </div>
+
+            <div class="col-md-12">
+                <div class="form-group">
                     {{ wtf_utils.render_field(general_settings_form.regestration_enabled, "checkbox") }}
                 </div>
             </div>
             <div class="col-md-12">
-                <label for="{{ general_settings_form.operation_mode.id }}">{{ general_settings_form.operation_mode.label }}</label>
+                <label for="{{ general_settings_form.landing_page.id }}">{{ general_settings_form.landing_page.label }}</label>
                 <div class="form-group">
-                    {{ general_settings_form.operation_mode() }}
+                    {{ general_settings_form.landing_page() }}
                 </div>
             </div>
             <div class="col-md-12">
@@ -49,6 +60,11 @@ System Settings
             <div class="col-md-12">
                 <div class="form-group">
                     {{ wtf_utils.render_field(general_settings_form.maintenance_enabled, "checkbox") }}
+                </div>
+            </div>
+            <div class="col-md-12">
+                <div class="form-group">
+                    {{ wtf_utils.render_field(general_settings_form.demo_mode_enabled, "checkbox") }}
                 </div>
             </div>
             <div class="col-md-12">

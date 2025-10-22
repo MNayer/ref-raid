@@ -60,26 +60,29 @@ default_ssh_welcome_msg = """
 \____/___/ /___/\__/\__/\_,_/_/ /_/\__/\_, /
                                     /___/"""
 
+default_course_description = """Welcome to RAID! This project puts recent AI research to the test. Participants will tackle current challenges in attack and defense techniques that utilize machine learning, re-implement state of the art approaches, evaluate their capabilities, and design improvements. Possible techniques include attacks and defenses for large language models and computer vision systems. The overall goal is to learn about the state of the art in AI security and reproduce results where possible."""
+
 class SystemSettingsManager():
     REGESTRATION_ENABLED = Setting('REGESTRATION_ENABLED', bool, True)
-    OPERATION_MODE = Setting('OPERATION_MODE', str, 'registration')
+    LANDING_PAGE = Setting('LANDING_PAGE', str, 'registration')
     MAINTENANCE_ENABLED = Setting('MAINTENANCE_ENABLED', bool, False)
+    DEMO_MODE_ENABLED = Setting('DEMO_MODE_ENABLED', bool, False)
     SUBMISSION_DISABLED = Setting('SUBMISSION_DISABLED', bool, False)
     SUBMISSION_ALLOW_DELETE = Setting('SUBMISSION_ALLOW_DELETE', bool, False)
     TELEGRAM_LOGGER_TOKEN = Setting('TELEGRAM_LOGGER_TOKEN', str, "")
     TELEGRAM_LOGGER_CHANNEL_ID = Setting('TELEGRAM_LOGGER_CHANNEL_ID', str, "")
-
 
     # Whether to hide submissins that belong to an ongoing exercise
     # for the grading assistant.
     SUBMISSION_HIDE_ONGOING = Setting('SUBMISSION_HIDE_ONGOING', bool, False)
 
     COURSE_NAME = Setting('COURSE_NAME', str, 'OS-Security')
+    COURSE_DESCRIPTION = Setting('COURSE_DESCRIPTION', str, default_course_description)
+    COURSE_SEMESTER = Setting('COURSE_SEMESTER', str, 'WiSe2025')
     COURSE_OF_STUDY = Setting('COURSE_OF_STUDY', list, ['A'])
 
     SSH_HOSTNAME = Setting('SSH_HOSTNAME', str, "127.0.0.1")
     SSH_PORT = Setting('SSH_PORT', str, "22")
-
 
     ALLOW_TCP_PORT_FORWARDING = Setting('ALLOW_TCP_PORT_FORWARDING', bool, False)
     ALLOW_ROOT_LOGINS_FOR_ADMINS = Setting('ALLOW_ROOT_LOGINS_FOR_ADMINS', bool, False)
