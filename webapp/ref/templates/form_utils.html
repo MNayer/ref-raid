@@ -1,0 +1,93 @@
+
+{% macro render_select_or_string_field(field, label_visible=true) -%}
+    {% if field.type != 'HiddenField' and label_visible %}
+        <label for="{{ field.id }}">{{ field.label }}</label>
+    {% endif %}
+
+    <input class="form-control" name="{{ field.id }}" type="text" value="{{ field.data }}" list="{{ field.id }}_list" />
+    <datalist id="{{ field.id }}_list">
+        {% for c in field.choices %}
+            <option>{{ c }}</option>
+        {% endfor %}
+    </datalist>
+
+    {% if field.errors %}
+        {% for e in field.errors %}
+            <div class="alert alert-danger" role="alert">{{ e }}</div>
+        {% endfor %}
+    {% endif %}
+{%- endmacro %}
+
+{% macro render_field(field, type, label_visible=true, placeholder='', readonly=False, label=None, focus=False) -%}
+    {% if readonly %}
+        {% set readonly = 'readonly' %}
+    {% else %}
+        {% set readonly = '' %}
+    {% endif %}
+
+    <div class="field">
+        <p class="control is-expanded">
+            <input style="font-family: 'Sixtyfour', sans-serif;" name="{{field.id}}" id="{{field.id}}" class="input {% if field.errors %} is-danger {% endif %}" type="{{type}}" placeholder="{{placeholder}}">
+        </p>
+        {% if field.errors %}
+        {% for e in field.errors %}
+        <p class="help is-danger">{{ e }}</p>
+        {% endfor %}
+        {% endif %}
+    </div>
+
+{%- endmacro %}
+
+{% macro render_textarea(field, label_visible=true, rows=8, style="", readonly=False, placeholder='') -%}
+    {% if readonly %}
+        {% set readonly = 'readonly' %}
+    {% else %}
+        {% set readonly = '' %}
+    {% endif %}
+
+    <div class="field">
+        <div class="control">
+            <textarea style="font-family: 'Sixtyfour', sans-serif;" name="{{field.id}}" id="{{field.id}}" class="textarea  {% if field.errors %} is-danger {% endif %}" placeholder="{{placeholder}}"></textarea>
+        </div>
+
+    {% if field.errors %}
+    {% for e in field.errors %}
+    <p class="help is-danger">{{ e }}</p>
+    {% endfor %}
+    {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro render_radio(field, label_visible=true, vertical=false) -%}
+    {% if field.type != 'HiddenField' and label_visible %}
+        <label for="{{ field.id }}">{{ field.label }}</label>
+    {% endif %}
+    <fieldset>
+    {% for r in field %}
+        <div class="form-check form-check-inline">
+          <label class="form-check-label">
+            <input class="form-check-input" type="radio" name="{{ r.name }}" id="{{ r.id }}" value="{{ r.data }}"
+                   {% if field.data == r.data %}
+                    checked
+                   {% endif %}
+            > {{ r.label }}
+          </label>
+        </div>
+        {% if vertical %}
+            <br>
+        {% endif %}
+    {% endfor %}
+    </fieldset>
+    {% if field.errors %}
+    {% for e in field.errors %}
+        <div class="alert alert-danger" role="alert">{{ e }}</div>
+    {% endfor %}
+{% endif %}
+{%- endmacro %}
+
+{% macro render_submit(field, class='btn btn-primary btn-lg btn-block') -%}
+            <button type="submit" class="{{ class }}"
+                    name="{{ field.id }}" id="{{ field.id }}"
+                    value="{{ field.id }}">{{ field.label.text }}
+            </button>
+{%- endmacro %}
