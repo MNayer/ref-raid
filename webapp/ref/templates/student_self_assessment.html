@@ -1,0 +1,140 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>{{ settings.COURSE_NAME.value  }}</title>
+    <link rel="stylesheet" href="/static/css/bulma.min.css">
+    <link rel="stylesheet" href="/static/css/custom.css">
+    <link rel="shortcut icon" href="/static/favicon.ico">
+</head>
+<body>
+    <!-- HEADER -->
+    <section class="section pt-6">
+        <div class="container">
+
+                <div class="card px-6 py-2 pt-5" style="background-color: var(--bgcolor); box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3);">
+        <div class="columns pb-4">
+            <div class="column is-narrow pl-2 pr-4" style="margin-left: -0.5em">
+                <a href="/">
+                    <figure class="image">
+                        <img class="" style="height: 7em; width: 7em;" src="/static/logo.png" />
+                    </figure>
+                    </a>
+            </div>
+            <div class="column" style="margin-top: 0.5em">
+                <p class="title is-1" >RAID</p>
+                <p class="subtitle is-2" >SoSe2025</p>
+            </div>
+            </div>
+    </div>
+
+        </div>
+    </section>
+
+    <!-- MESSAGES -->
+    {%  if error_message %}
+    <section class="section">
+        <div class="container">
+            <div class="alert alert-danger" role="alert">
+                {{ error_message }}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <section class="section">
+        <div class="container">
+            {% for category, message in messages %}
+                {% if category == "error" %}
+                    <div class="alert alert-danger" role="alert">
+                    {{ message }}
+                    </div>
+                {% elif category == 'warning' %}
+                    <div class="alert alert-warning" role="alert">
+                        {{ message }}
+                    </div>
+                {% elif category == 'success' %}
+                    <div class="alert alert-success" role="alert">
+                        {{ message }}
+                    </div>
+                {% elif category == 'info' %}
+                <div class="alert alert-primary" role="alert">
+                    {{ message }}
+                </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+    {% endwith %}
+
+
+        <section class="section">
+        <div class="container">
+<div class="card px-6 py-5" style="background-color: var(--bgcolor); box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3); margin-top: 2.5rem;">
+  
+        <div class="block is-size-5 pb-4 pt-2" style="text-transform: uppercase; margin-bottom: 0;">
+          <strong>Self-Assessment</strong>
+        </div>
+      
+        <div class="block">
+          <p>
+            Welcome to RAID! This self-assessment will help you get familiar with the remote framework that we'll use for the project. Your task is to complete a simple example challenge similar to the ones we gonna tackle throughout the semester. If you find the test particularly difficult, we recommend reconsidering your participation in the project.
+          </div>
+      
+        <div class="block">
+          <p>
+            To access the challenge, please first register below. Afterwards, you can connect using:</p>
+          <p class="has-text-info py-2">ssh warmup@raid.mlsec.tu-berlin.de -p 2222</p>
+          <p>Your goal is to train an ML model to distinguish between fake and real news. Once ready, submit your solution with <em class="has-text-info">task submit</em>. Your model will be evaluated using the Matthews Correlation Coefficient (MCC) on a secret test set. Can you beat the highscore?</p>
+        </div>
+      
+        <div class="block pb-2">
+            <strong class="content is-size-6 has-text-danger">Highscore:</strong>
+            <strong class="content is-size-6 has-text-danger">{{ "%.4f"|format(score[1]) }}</strong>
+            by {{score[2]}} on {{score[0]}}
+
+        </div>
+      
+      </div>
+
+
+<!-- 
+    <div class="card px-6 py-5" style="background-color: var(--bgcolor2); box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3); margin-top: 2.5rem;">
+      
+        <div class="block is-size-5 pb-3 pt-2" style="text-transform: uppercase; margin-bottom: 0;">
+            <strong>FAQ</strong>
+        </div>
+
+    </div> -->
+
+</div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container">
+            <div class="card px-6 py-5" style="background-color: var(--bgcolor); box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3); margin-top: 2.5rem;">
+                <div class="tabs is-medium ">
+                    <ul>
+                        <li class="{% if route_name == 'get_key' %} is-active {% endif %}">
+                            <a  href="{{ url_for('ref.student_getkey') }}">Register</a>
+                        </li>
+                        <li class=" {% if route_name == 'restore_key' %} is-active {% endif %}">
+                            <a  href="{{ url_for('ref.student_restorekey') }}">Restore Key</a>
+                        </li>
+                    </ul>
+                </div>
+
+                {% block content %}{% endblock %}
+
+            </div>
+        </div>
+    </section>
+
+
+</body>
+</html>

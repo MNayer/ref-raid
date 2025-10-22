@@ -1,6 +1,8 @@
 import datetime
 import re
 from functools import partial
+from datetime import datetime as dt
+from pytz import timezone
 
 from Crypto.PublicKey import RSA
 from flask import (
@@ -38,7 +40,7 @@ from ref.core.util import (
     redirect_to_next,
     set_transaction_deferable_readonly,
 )
-from ref.model import SystemSettingsManager, User, UserGroup
+from ref.model import SystemSettingsManager, User, UserGroup, Submission
 from ref.model.enums import UserAuthorizationGroups
 
 PASSWORD_MIN_LEN = 8
@@ -52,6 +54,8 @@ GROUP_REGEX = r"^[a-zA-Z0-9-_]+$"
 
 STUDENT_DEFAULT_ROUTES = {
     "registration": "ref.student_getkey",
+    "self_assessment": "ref.student_self_assessment",
+    "scoreboard": "ref.student_scoreboard",
 }
 
 log = LocalProxy(lambda: current_app.logger)
@@ -198,6 +202,38 @@ class RestoreKeyForm(Form):
     submit = SubmitField("Restore")
 
 
+def get_self_assessment_score():
+    berlin_timezone = timezone('Europe/Berlin')
+
+    try:
+        submissions = Submission.all()
+        submissions = sorted(submissions, key=lambda e: e.submission_ts, reverse=True)
+
+        scores = []
+
+        for submission in submissions:
+            instance = submission.origin_instance
+            exercise = instance.exercise
+
+            task = exercise.short_name
+            if task != "warmup":
+                continue
+
+            timestamp = submission.submission_ts
+            user = instance.user.first_name
+
+            test_results = submission.submission_test_results
+            assert len(test_results) == 1, f"Inavlid number of result test results for submission '{submission}'"
+
+            score = test_results[0].score
+            scores += [ (timestamp, user, score) ]
+
+        best_ts, best_user, best_score = sorted(scores, key=lambda e: e[2], reverse=True)[0]
+        return best_ts.astimezone(berlin_timezone).strftime("%d.%m %H:%M"), best_score, best_user
+    except:
+        return dt.now(berlin_timezone).strftime("%d.%m %H:%M"), 0.0, "None"
+
+
 @refbp.route("/student/download/pubkey/<string:signed_mat>")
 @limiter.limit("16 per minute;1024 per day")
 def student_download_pubkey(signed_mat: str):
@@ -289,6 +325,106 @@ def student_getkey():
             pubkey=pubkey,
             privkey=privkey,
             signed_mat=signed_mat,
+        )
+
+    if regestration_enabled and form.submit.data and form.validate():
+        # Check if the matriculation number is already registered.
+        existing_student = User.query.filter(
+            User.mat_num == form.mat_num.data
+        ).one_or_none()
+        if existing_student:
+            form.mat_num.errors += [
+                "Already registered, please use your password to restore the key."
+            ]
+            return render()
+
+        # Check if the pubkey is already regsitered.
+        if form.pubkey.data:
+            # NOTE: The .data was validated by the form.
+            pubkey = form.pubkey.data
+
+            # Check for duplicated key
+            existing_student = User.query.filter(User.pub_key == pubkey).one_or_none()
+            if existing_student:
+                form.pubkey.errors += [
+                    "Already registered, please use your password to restore the key."
+                ]
+                return render()
+
+        # Check password fields
+        if form.password.data != form.password_rep.data:
+            err = ["Passwords do not match!"]
+            form.password.errors += err
+            form.password_rep.errors += err
+            form.password.data = ""
+            form.password_rep.data = ""
+            return render()
+
+        # If a public key was provided use it, if not, generate a key pair.
+        if form.pubkey.data:
+            pubkey = form.pubkey.data
+            privkey = None
+        else:
+            key = RSA.generate(2048)
+            pubkey = key.export_key(format="OpenSSH").decode()
+            privkey = key.export_key().decode()
+
+        student = User()
+        student.mat_num = form.mat_num.data
+        student.first_name = form.firstname.data
+        student.surname = form.surname.data
+
+        student.set_password(form.password.data)
+        student.pub_key = pubkey
+        student.priv_key = privkey
+        student.registered_date = datetime.datetime.utcnow()
+        student.auth_groups = [UserAuthorizationGroups.STUDENT]
+
+        signer = URLSafeTimedSerializer(
+            current_app.config["SECRET_KEY"], salt=DOWNLOAD_LINK_SIGN_SALT
+        )
+        signed_mat = signer.dumps(str(student.mat_num))
+
+        db.session.add(student)
+        db.session.commit()
+
+        return render()
+
+    return render()
+
+
+@refbp.route("/assessment", methods=("GET", "POST"))
+@limiter.limit("16 per minute;1024 per day")
+def student_self_assessment():
+    """
+    Endpoint used to genereate a public/private key pair used by the students
+    for authentication to get access to the exercises.
+    """
+
+    regestration_enabled = SystemSettingsManager.REGESTRATION_ENABLED.value
+    if not regestration_enabled:
+        flash.warning(
+            "Regestration is currently disabled. Please contact the staff if you need to register."
+        )
+        # Fallthrough
+
+    form = GetKeyForm(request.form)
+
+    pubkey = None
+    privkey = None
+    signed_mat = None
+    student = None
+
+    def render():
+        return render_template(
+            "student_self_assessment.html",
+            route_name="get_key",
+            form=form,
+            student=student,
+            pubkey=pubkey,
+            privkey=privkey,
+            signed_mat=signed_mat,
+            score=get_self_assessment_score(),
         )
 
     if regestration_enabled and form.submit.data and form.validate():
@@ -522,6 +658,14 @@ def student_delete(user_id):
     return redirect_to_next()
 
 
+@refbp.route("/scoreboard", methods=("GET", "POST"))
+def student_scoreboard():
+    """
+    Show the scoreboard.
+    """
+    return render_template("student_scoreboard.html")
+
+
 @refbp.route("/student/")
 @refbp.route("/student")
 @refbp.route("/")
@@ -529,6 +673,6 @@ def student_default_routes():
     """
     Redirect some urls to the key retrival form.
     """
-    mode = SystemSettingsManager.OPERATION_MODE.value
-    return redirect(url_for(STUDENT_DEFAULT_ROUTES[mode]))
+    landing_page = SystemSettingsManager.LANDING_PAGE.value
+    return redirect(url_for(STUDENT_DEFAULT_ROUTES[landing_page]))
     
