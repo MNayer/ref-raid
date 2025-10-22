@@ -189,6 +189,16 @@ class ExerciseManager:
                     "Deadline start must be smaller then deadline end."
                 )
 
+        exercise.baseline_score = ExerciseManager._parse_attr(
+            cfg, "baseline-score", float, required=False, default=None
+        )
+        exercise.badge_score = ExerciseManager._parse_attr(
+            cfg, "badge-score", float, required=False, default=None
+        )
+        exercise.badge_points = ExerciseManager._parse_attr(
+            cfg, "badge-points", int, required=False, default=None
+        )
+
         # Set defaults
         exercise.is_default = False
         exercise.build_job_status = ExerciseBuildStatus.NOT_BUILD

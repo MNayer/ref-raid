@@ -193,6 +193,14 @@ class Exercise(CommonDbOpsMixin, ModelToStringMixin, db.Model):
     #Used to group the exercises
     category: str = db.Column(db.Text(), nullable=True, unique=False)
 
+    # Baseline score for the exercise
+    baseline_score: float = db.Column(db.Float(), nullable=True, unique=False, default=None)
+
+    # Badge for for the exercise
+    badge_score: float = db.Column(db.Float(), nullable=True, unique=False, default=None)
+
+    # Badge points for for the exercise
+    badge_points: int = db.Column(db.Integer(), nullable=True, unique=False, default=None)
 
     #Instances must be submitted before this point in time.
     submission_deadline_end: datetime.datetime = db.Column(db.DateTime(), nullable=True)
