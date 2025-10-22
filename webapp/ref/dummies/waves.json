@@ -1,0 +1,71 @@
+{
+  "Wave 1" : {
+    "locusta": {
+      "start": "25/04/2025 14:00:00",
+      "end": "22/05/2025 14:00:00",
+      "baseline_score": 0.0130,
+      "badge_score": 0.1166,
+      "badge_points": 50
+    },
+    "cheetah": {
+      "start": "25/04/2025 14:00:00",
+      "end": "22/05/2025 14:00:00",
+      "baseline_score": 0.1576,
+      "badge_score": 0.2634,
+      "badge_points": 50
+    },
+    "thomas": {
+      "start": "25/04/2025 14:00:00",
+      "end": "22/05/2025 14:00:00",
+      "baseline_score": 0.2333,
+      "badge_score": 0.7103,
+      "badge_points": 50
+    }
+  },
+  "Wave 2" : {
+    "animagus": {
+      "start": "23/05/2025 14:00:00",
+      "end": "19/06/2025 14:00:00",
+      "baseline_score": 0.1522,
+      "badge_score": null,
+      "badge_points": null
+    },
+    "snicket": {
+      "start": "23/05/2025 14:00:00",
+      "end": "19/06/2025 14:00:00",
+      "baseline_score": 0.7440,
+      "badge_score": 0.9790,
+      "badge_points": 50
+    },
+    "vader": {
+      "start": "23/05/2025 14:00:00",
+      "end": "19/06/2025 14:00:00",
+      "baseline_score": 0.0387,
+      "badge_score": 0.0778,
+      "badge_points": 75
+    }
+  },
+  "Wave 3" : {
+    "chimera": {
+      "start": "23/06/2025 14:00:00",
+      "end": "17/07/2025 14:00:00",
+      "baseline_score": 0.0050,
+      "badge_score": 0.0990,
+      "badge_points": 75
+    },
+    "skyfall": {
+      "start": "23/06/2025 14:00:00",
+      "end": "17/07/2025 14:00:00",
+      "baseline_score": 0.5000,
+      "badge_score": 0.9000,
+      "badge_points": 75
+    },
+    "tsunami": {
+      "start": "23/06/2025 14:00:00",
+      "end": "17/07/2025 14:00:00",
+      "baseline_score": 1,
+      "badge_score": null,
+      "badge_points": 150
+    }
+  }
+}
