@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>{{ settings.COURSE_NAME.value  }}</title>
+    <link rel="stylesheet" href="/static/css/bulma.min.css">
+    <link rel="stylesheet" href="/static/css/custom.css">
+    <link rel="shortcut icon" href="/static/favicon.ico">
+    <script type="module" src="/static/js/scoreboard.js"></script>
+    <script src="/static/js/navigation.js" defer></script>
+<style>
+      .pagination-link.is-current {
+        border-color: #CACDD6 !important; 
+        background-color: #CACDD6 !important;
+        color: #1C202F !important;
+      }
+
+      .pagination-link.is-disabled {
+        cursor: not-allowed !important;
+      }
+
+      [data-tooltip]:hover::after {
+        display: block;
+        position: absolute;
+        content: attr(data-tooltip);
+        border: 1px solid black;
+        background: var(--bgcolor);
+        border-radius: 10px;
+        text-align: center;
+        padding: 1em;
+        z-index: 100000;
+      }
+        .wave-score-content {
+            display: none;
+        }
+        .wave-score-content.is-active {
+          display: block;
+      }
+        .challenge-content {
+          display: none;
+        }
+        .challenge-content.is-active {
+          display: block;
+        }
+        .challenges-content {
+          display: none;
+        }
+        .challenges-content.is-active {
+          display: block;
+        }
+    </style>
+  </head>
+
+
+<body>
+  <section class="section pt-6">
+  <div class="container">
+
+    <!-- header -->
+    <div class="card mt-1">
+      <div class="columns">
+        <div class="column is-narrow">
+            <a href="/">
+              <figure class="image">
+                  <img class="" style="height: 7em; width: 7em;" src="/static/logo.png" />
+              </figure>
+            </a>
+        </div>
+        <div class="column" style="margin-top: 0.5em">
+          <p class="title is-1" >{{settings.COURSE_NAME.value}}</p>
+          <p class="subtitle is-2" >{{settings.COURSE_SEMESTER.value}}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- intro -->
+    <div class="card">
+      <div class="block is-size-5 pb-4 pt-2" style="text-transform: uppercase; margin-bottom: 0;">
+          <p class="title is-size-4 titlefont">Raid</p>
+      </div>
+      <div class="block">
+        <p>
+          {{ settings.COURSE_DESCRIPTION.value }}
+        </p>
+        </div>
+    </div>
+
+    <!-- waves -->
+    <div class="card">
+      <div class="block"
+          style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <p class="mt-4 title is-size-4 titlefont">Highscores</p>
+        <nav class="pagination" role="navigation" id="waves-scores">
+          <ul class="pagination-list">
+            {% for wave_idx in [1, 2, 3] %}
+              <li>
+                <a id="highscore-wave-panel-link-{{ wave_idx }}"
+                   data-waveidx="{{ wave_idx }}"
+                   class="pagination-link {% if wave_idx == 1 %} is-current {% else %} is-disabled {% endif %}">
+                  {% if wave_idx == 1 %}Wave {% endif %}{{ wave_idx }}
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </nav>
+      </div>
+      {% for wave_idx in [1, 2, 3] %}
+      <div  id="highscore-wave-panel-{{ wave_idx }}"
+            data-waveidx="{{ wave_idx }}"
+            class="wave-score-content {% if wave_idx == 1 %} is-active {% endif %}" >
+        <div class="pb-4 columns">
+          {% for challenge_idx in [1, 2, 3] %}
+          <div class="column">
+            <div id="highscore-challenge-panel-{{ wave_idx }}-{{ challenge_idx }}"
+                  class="notification is-info is-light has-text-centered"
+                  style="border-radius: 15px; background-color: var(--panelcolor);" >
+              <div class="skeleton-lines">
+                <div style="height: 1.75em"></div>
+                <div style="height: 1.75em"></div>
+                <div style="height: 1.75em"></div>
+                <div style="height: 1.75em"></div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div id="highscore-ticks-wave-{{ wave_idx }}"
+              class="has-text-grey-light titlefont is-size-6"
+              style="margin-top: -10px;" >
+          Remaining: 00h 00m 00s
+        </div>
+        <progress id="highscore-ticks-pb-wave-{{ wave_idx }}"
+                  class="progress mb-3"
+                  style="margin-top: 13px;"
+                  value="100"
+                  max="100"></progress>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- ranking -->
+    <div class="card">
+      <div class="block"
+          style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <p class="mt-4 title is-size-4 titlefont">Ranking</p>
+      </div>
+      <div class="table-container" style="overflow: visible;">
+        <table class="table has-text-centered is-size-5 is-fullwidth is-hoverable" style="overflow: visible; background-color: var(--bgcolor2)">
+            <thead>
+            <tr>
+                <th>#</th>
+                <th style="width: 100%;">Team</th>
+                <th style="color: var(--bgcolor);">Badges</th>
+                <th>Points</th>
+            </tr>
+            </thead>
+            <tbody id="ranking-table-body">
+              {% for dummy_row in [1, 2, 3, 4, 5, 6] %}
+              <tr>
+                <td><p class="is-skeleton">#</p></td>
+                <td><p class="is-skeleton">Team</p></td>
+                <td><p class="is-skeleton">Badge</p></td>
+                <td><p class="is-skeleton">Points</p></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+  </section>
+  <script>
+    // const font = new FontFace('Sixtyfour', 'url(/static/fonts/sixtyfour.ttf)');
+    // font.load().then(function(loadedFont) {
+    //   document.fonts.add(loadedFont);
+    //   Chart.defaults.font.family = 'Sixtyfour';
+    //   updateAll();
+    // })
+    window.addEventListener('DOMContentLoaded', () => {
+      updateAll(true);
+      updateCountdown();
+      setInterval(updateAll, 1000);
+      setInterval(updateCountdown, 500);
+    });
+  </script>
+</body>
+</html>
