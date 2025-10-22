@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import typing
-from collections import namedtuple
+from collections import namedtuple, defaultdict
 from pathlib import Path
 
 import arrow
@@ -37,7 +37,7 @@ from ref.core import (ExerciseImageManager, ExerciseManager,
                       utc_datetime_to_local_tz, datetime_to_string, flash, DockerClient)
 from ref.core.util import lock_db
 from ref.model import (ConfigParsingError, Exercise, Instance, SystemSetting,
-                       SystemSettingsManager, User)
+                       SystemSettingsManager, User, Submission)
 from ref.model.enums import ExerciseBuildStatus
 from ref.model.instance import SubmissionTestResult
 
@@ -817,6 +817,88 @@ def api_instance_info():
     ret = ret.rstrip()
 
     return ok_response(ret)
+
+
+@refbp.route('/api/waves', methods=('GET',))
+@limiter.limit('20 per minute')
+def get_waves():
+    """
+    {
+        "Wave 1": {
+            "challengexyz": {
+                "start": ...,
+                "end": ...,
+                "baseline_score": ...,
+                "badge_score": ...
+                "badge_points": ...
+            }
+        }
+    }
+    """
+    demo_mode_enabled = SystemSettingsManager.DEMO_MODE_ENABLED.value
+
+    if demo_mode_enabled:
+        dummy_path = Path("/app/ref/dummies/waves.json")
+        waves = json.loads(dummy_path.read_text())
+        return ok_response(waves)
+
+    exercises = Exercise.all()
+
+    waves = defaultdict(lambda: defaultdict(dict))
+
+    for exercise in exercises:
+        wave = exercise.category
+        challenge = exercise.short_name
+        challenge_start = exercise.submission_deadline_start
+        challenge_end = exercise.submission_deadline_end
+        baseline_score = exercise.baseline_score
+        badge_score = exercise.badge_score
+        badge_points = exercise.badge_points
+
+        waves[wave][challenge]["start"] = datetime_to_string(challenge_start)
+        waves[wave][challenge]["end"] = datetime_to_string(challenge_end)
+        waves[wave][challenge]["baseline_score"] = baseline_score
+        waves[wave][challenge]["badge_score"] = badge_score
+        waves[wave][challenge]["badge_points"] = badge_points
+
+    return ok_response(waves)
+
+
+@refbp.route('/api/submissions', methods=('GET',))
+@limiter.limit('20 per minute')
+def get_submissions():
+    """
+    {
+        "challengexyz": {
+            "groupname": [[timestamp, score], ...],
+        }
+    }
+    """
+    demo_mode_enabled = SystemSettingsManager.DEMO_MODE_ENABLED.value
+    if demo_mode_enabled:
+        dummy_path = Path("/app/ref/dummies/submissions.json")
+        scores = json.loads(dummy_path.read_text())
+        return ok_response(scores)
+
+    submissions = Submission.all()
+    submissions = sorted(submissions, key=lambda e: e.submission_ts, reverse=True)
+
+    scores = defaultdict(lambda: defaultdict(list))
+
+    for submission in submissions:
+        instance = submission.origin_instance
+        exercise = instance.exercise
+        user = instance.user
+        challenge = exercise.short_name
+        timestamp = datetime_to_string(submission.submission_ts)
+        team = f"{user.first_name} {user.surname}"
+        
+        test_results = submission.submission_test_results
+        assert len(test_results) == 1, f"Invalid number of test results for submission '{submission}'"
+        score = test_results[0].score
+        scores[challenge][team].append([timestamp, score])
+
+    return ok_response(scores)
 
 
 # @refbp.route('/api/instance/diff', methods=('GET', 'POST'))
