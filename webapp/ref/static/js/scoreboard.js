@@ -1,4 +1,5 @@
 import * as utils from './utils.js';
+import * as plots from './plots.js';
 
 ///////////////////
 //// WAVES API ////
@@ -110,7 +111,7 @@ async function renderHighscores(waves, highscores, init) {
         <div class="mt-0 py-2 content is-size-4"
              style="margin-bottom: 0; color: var(--fontcolor);">
           <strong class="mt-0 py-2 content is-size-5">Highscore</strong><br>
-          <strong class="mt-0 py-2 content is-size-3">${highscore}</strong>
+          <strong class="mt-0 py-2 content is-size-3">${Number(highscore).toFixed(4)}</strong>
         </div>
         <div>
           <em>${team} ~ ${ts}</em>
@@ -193,9 +194,23 @@ function updateRanking(ranking, badges, rates) {
 
     // score (with overall rate in tooltip)
     const newScore = Number(score).toFixed(2);
-    const overall = rates && rates[team] && typeof rates[team].overallRate === 'number'
-      ? Number(rates[team].overallRate).toFixed(2)
+    const overall = rates && rates[team] && typeof rates[team].overAllRate === 'number'
+      ? Number(rates[team].overAllRate).toFixed(2)
       : 'n/a';
+    let tooltip = "";
+    if (rates && rates[team]) {
+        let overAllRate = 0;
+    	for (let challenge in rates[team].challengeRanks) {
+	    const challengeUpper = challenge.charAt(0).toUpperCase() + challenge.slice(1);
+	    const rank = rates[team].challengeRanks[challenge];
+	    const rate = rates[team].challengeRates[challenge];
+            if (rank > 0) {
+                tooltip += `${challengeUpper}: ${rank} (${Number(rate).toFixed(2)}/h)<br>`;
+		overAllRate += rate;
+	    }
+	}
+        tooltip += `Total: ${Number(overAllRate).toFixed(2)}/h`;
+    }
 
     if (scoreCell.dataset.score !== newScore || scoreCell.dataset.overall !== String(overall)) {
       scoreCell.dataset.score = newScore;
@@ -204,7 +219,7 @@ function updateRanking(ranking, badges, rates) {
         <span class="custom-tooltip-container">
           <span class="score-value">${newScore}</span>
           <span class="custom-tooltip">
-            ${overall}/h
+            ${tooltip}
           </span>
         </span>
       `;
@@ -286,6 +301,49 @@ async function updateCountdown() {
     });
 }
 
+////////////////////
+//// CHALLENGES ////
+////////////////////
+
+function initChallenges({ init = true, currentWave = 1 } = {}) {
+  console.log("initChallenges", { init, currentWave });
+  if (!init) return;
+
+  const root = document.getElementById('challenges');
+  if (!root) return;
+
+  // clear states
+  root.querySelectorAll('[id^="challenges-wave-panel-"]').forEach(panel => {
+    panel.classList.remove('is-active');
+  });
+
+  root.querySelectorAll('[id^="challenges-wave-link-"]').forEach(link => {
+    link.classList.remove('is-current', 'is-disabled');
+    // prefer data attribute; fall back to id suffix
+    const num = parseInt(link.dataset.waveidx || (link.id.match(/(\d+)$/)?.[1] || '0'), 10);
+    link.textContent = String(num);
+  });
+
+  // set active panel
+  const activePanel = root.querySelector(`#challenges-wave-panel-${currentWave}`);
+  if (activePanel) activePanel.classList.add('is-active');
+
+  // set link labels/states
+  root.querySelectorAll('[id^="challenges-wave-link-"]').forEach(link => {
+    const num = parseInt(link.dataset.waveidx || (link.id.match(/(\d+)$/)?.[1] || '0'), 10);
+    if (num === currentWave) {
+      link.classList.add('is-current');
+      link.textContent = `Wave ${num}`;
+    } else if (num > currentWave) {
+      link.classList.add('is-disabled');
+    } else {
+      // earlier waves stay enabled with plain numeric label
+      link.classList.remove('is-disabled');
+      link.textContent = String(num);
+    }
+  });
+}
+
 async function updateAll(init=false) {
   // fetch in parallel
   const [waves, submissions] = await Promise.all([
@@ -303,6 +361,18 @@ async function updateAll(init=false) {
   const rates = utils.getRates(waves, submissions);
   updateRanking(ranking, badges, rates);
 
+  // Charts
+  const scoresOverTime = utils.computeChartScoresOverTime(waves, submissions);
+  const waveStartTimes = utils.computeWaveStartTimes(waves);
+  plots.renderScorePlot(scoresOverTime, waveStartTimes);
+
+  // const events = utils.computeChallengeLeads(waves, submissions);
+  // plots.renderFractionalScorePlot(scoresOverTime, events, waveStartTimes);
+  // plots.updateChallengePlots(waves, submissions);
+
+  initChallenges({ init: init, currentWave: utils.getCurrentWave(waves) });
+  plots.renderChallengePlots(waves, submissions);
+  
 }
 
 window.updateAll = (init = false) => updateAll(init).catch(console.error);

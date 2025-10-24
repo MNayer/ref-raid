@@ -43,13 +43,10 @@ function parseDDMMYYYY_HHMMSS(ts) {
 }
 
 /*
- * Internal weight vector used to distribute the “points budget” among the top
- * performers in each challenge at any instant.  This matches the Formula 1
- * scoring system used in the original scoreboard.js: the top ten positions
- * receive 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 parts respectively.
+ * Amount of points to award for each rank.
  */
-const F1_WEIGHTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-const F1_TOTAL = F1_WEIGHTS.reduce((a, b) => a + b, 0);
+const RANK_POINTS = Array.from({ length: 10 }, (_, i) => 1 / (i + 1));
+//const RANK_TOTAL = RANK_WEIGHTS.reduce((a, b) => a + b, 0);
 
 /*
  * Merge all submissions for a given challenge into a single timeline.  Each
@@ -108,7 +105,7 @@ function calcChallengeTicks(challengeTeams, start, end) {
   function getRanking() {
     const arr = Object.entries(bestSoFar).map(([team, score]) => ({ team, score }));
     arr.sort((a, b) => b.score - a.score);
-    return arr.slice(0, F1_WEIGHTS.length);
+    return arr.slice(0, RANK_POINTS.length);
   }
   let ranking = getRanking();
   let lastTs = start;
@@ -118,8 +115,8 @@ function calcChallengeTicks(challengeTeams, start, end) {
     if (seconds > 0) {
       for (let i = 0; i < ranking.length; i++) {
         const team = ranking[i].team;
-        const weight = F1_WEIGHTS[i] / F1_TOTAL;
-        teamTicks[team] += seconds * weight * 4;
+        const weight = RANK_POINTS[i]; // / RANK_TOTAL;
+        teamTicks[team] += seconds * weight; // * 4;
       }
     }
     lastTs = toTs;
@@ -186,6 +183,51 @@ function ticksToRanking(ticks) {
   const entries = Object.entries(ticks).map(([team, tickCount]) => [team, tickCount / 3600]);
   entries.sort((a, b) => b[1] - a[1]);
   return entries;
+}
+
+/*
+ * Compute one‑time badge point bonuses for each team.  When a team
+ * achieves a submission with score >= `badge_score` within the challenge
+ * window it earns `badge_points` exactly once for that challenge.  The
+ * resulting object maps each team to the sum of all badge_points across
+ * challenges.  If a challenge lacks a badge_score or badge_points it is
+ * ignored.  Submissions outside the challenge window do not count.
+ */
+function computeBadgeBonuses(waves, submissions) {
+  const bonuses = {};
+  for (const waveName of Object.keys(waves || {})) {
+    const wave = waves[waveName] || {};
+    for (const challenge of Object.keys(wave)) {
+      const cfg = wave[challenge];
+      if (!cfg || typeof cfg !== 'object') continue;
+      const thresholdRaw = cfg.badge_score;
+      const pointsRaw = cfg.badge_points;
+      if (thresholdRaw === null || thresholdRaw === undefined) continue;
+      if (pointsRaw === null || pointsRaw === undefined) continue;
+      const threshold = Number(thresholdRaw);
+      const badgePoints = Number(pointsRaw);
+      if (!isFinite(threshold) || !isFinite(badgePoints)) continue;
+      const cStart = parseDDMMYYYY_HHMMSS(cfg.start);
+      const cEnd = parseDDMMYYYY_HHMMSS(cfg.end);
+      if (!cStart || !cEnd) continue;
+      const challSubs = (submissions && submissions[challenge]) || {};
+      for (const team of Object.keys(challSubs)) {
+        let awarded = false;
+        for (const [tsStr, scoreRaw] of challSubs[team] || []) {
+          const ts = parseDDMMYYYY_HHMMSS(tsStr);
+          if (!ts) continue;
+          if (ts >= cStart && ts <= cEnd && Number(scoreRaw) >= threshold) {
+            awarded = true;
+            break;
+          }
+        }
+        if (awarded) {
+          bonuses[team] = (bonuses[team] || 0) + badgePoints;
+        }
+      }
+    }
+  }
+  return bonuses;
 }
 
 /*
@@ -285,8 +327,23 @@ export function getBadges(waves, submissions) {
  * array of `[team, points]` pairs sorted in descending order of points.
  */
 export function getRanking(waves, submissions) {
+  // First compute the time‑weighted ticks across all challenges and waves
   const ticks = calcAllTicks(waves, submissions, null, null);
-  return ticksToRanking(ticks);
+  // Convert ticks to base points (points per hour)
+  const basePoints = {};
+  for (const [team, tickCount] of Object.entries(ticks)) {
+    basePoints[team] = tickCount / 3600;
+  }
+  // Compute badge bonuses and add to base points
+  const bonuses = computeBadgeBonuses(waves, submissions);
+  const allTeams = new Set([...Object.keys(basePoints), ...Object.keys(bonuses)]);
+  const ranking = [];
+  for (const team of allTeams) {
+    const pts = (basePoints[team] || 0) + (bonuses[team] || 0);
+    ranking.push([team, pts]);
+  }
+  ranking.sort((a, b) => b[1] - a[1]);
+  return ranking;
 }
 
 /*
@@ -298,69 +355,101 @@ export function getRanking(waves, submissions) {
  * window will have a zero rate.
  */
 export function getRates(waves, submissions) {
+  /*
+   * Compute per‑challenge instantaneous rates and rankings.  The top team
+   * (first place) in a challenge is awarded 1 point per hour, the second
+   * receives 1/2, the third 1/3, and so on.  Teams with no valid score in
+   * a challenge receive a rate of 0 for that challenge.  This function
+   * deliberately omits any overall rate calculation.
+   *
+   * Returns an object mapping each team to an object of the form:
+   * {
+   *   challengeRanks: { challengeName: rank, ... },
+   *   challengeRates: { challengeName: rate, ... }
+   * }
+   */
   const now = new Date();
-  const oneSecondAgo = new Date(now.getTime() - 1000);
-  // Convert global boundaries to strings in the expected format for
-  // calcAllTicks; since parseDDMMYYYY_HHMMSS accepts Date objects directly
-  // we can pass the Date objects themselves.
-  const ticks = calcAllTicks(waves, submissions, oneSecondAgo, now);
-  const rates = {};
-  for (const [team, tickCount] of Object.entries(ticks)) {
-    // Points per hour for one second of accrual: tickCount already
-    // incorporates seconds and the 4× weighting factor; dividing by 3600
-    // yields points.  If there was no accrual in the last second this will
-    // naturally be zero.
-    rates[team] = { overallRate: tickCount / 3600 };
-  }
-  // Ensure every team appearing in submissions is represented with a rate
-  for (const teams of Object.values(submissions || {})) {
-    for (const team of Object.keys(teams || {})) {
-      if (!rates[team]) rates[team] = { overallRate: 0 };
+  // Collect all unique challenge names from waves and submissions
+  const allChallenges = new Set();
+  for (const waveName of Object.keys(waves || {})) {
+    const wave = waves[waveName] || {};
+    for (const ch of Object.keys(wave)) {
+      allChallenges.add(ch);
     }
   }
-  return rates;
+  for (const ch of Object.keys(submissions || {})) {
+    allChallenges.add(ch);
+  }
+  // Collect all team names from submissions
+  const teamSet = new Set();
+  for (const ch of Object.keys(submissions || {})) {
+    const teams = submissions[ch] || {};
+    for (const team of Object.keys(teams)) {
+      teamSet.add(team);
+    }
+  }
+  // Prepare result structure
+  const result = {};
+  for (const team of teamSet) {
+    result[team] = { challengeRanks: {}, challengeRates: {} };
+  }
+  // For each challenge compute ranking and assign harmonic weights
+  for (const challengeName of allChallenges) {
+    // Gather all wave configurations for this challenge
+    const cfgs = [];
+    for (const waveName of Object.keys(waves || {})) {
+      const wave = waves[waveName] || {};
+      if (wave[challengeName]) {
+        cfgs.push(wave[challengeName]);
+      }
+    }
+    // Compute best score per team within valid windows up to now
+    const bestScores = {};
+    for (const cfg of cfgs) {
+      const cStart = parseDDMMYYYY_HHMMSS(cfg.start);
+      const cEnd = parseDDMMYYYY_HHMMSS(cfg.end);
+      if (!cStart || !cEnd) continue;
+      // Skip if the challenge hasn't started yet
+      if (now < cStart) continue;
+      const challSubs = (submissions && submissions[challengeName]) || {};
+      for (const team of Object.keys(challSubs)) {
+        const subs = challSubs[team] || [];
+        for (const [tsStr, scoreRaw] of subs) {
+          const ts = parseDDMMYYYY_HHMMSS(tsStr);
+          if (!ts) continue;
+          // Only consider submissions up to now and not after cEnd
+          if (ts > now || ts > cEnd) continue;
+          const score = Number(scoreRaw);
+          if (!isFinite(score)) continue;
+          if (!(team in bestScores) || score > bestScores[team]) {
+            bestScores[team] = score;
+          }
+        }
+      }
+    }
+    // Sort teams by descending score; ties broken by team name for determinism
+    const rankingArr = Object.entries(bestScores)
+      .sort((a, b) => {
+        const diff = b[1] - a[1];
+        if (diff !== 0) return diff;
+        return a[0] < b[0] ? -1 : 1;
+      })
+      .map(([team]) => team);
+    // Build rank map (1-based index)
+    const rankMap = {};
+    for (let i = 0; i < rankingArr.length; i++) {
+      rankMap[rankingArr[i]] = i + 1;
+    }
+    // Assign rank and rate for each team
+    for (const team of teamSet) {
+      const rank = rankMap[team] || 0;
+      result[team].challengeRanks[challengeName] = rank;
+      result[team].challengeRates[challengeName] = rank > 0 ? RANK_POINTS[rank-1] : 0;
+    }
+  }
+  return result;
 }
 
-//export function getHighscores(waves, submissions) {
-//  let highscores = {
-//    "cheetah": ["Debug Dingos (DED)", 0.1876, "14/05/2025 13:40:43"],
-//    "locusta": ["Backprop Bandits (BAB)", 0.1041, "07/05/2025 01:56:21"],
-//    "thomas": ["Debug Dingos (DED)", 0.7215, "08/05/2025 12:25:12"]
-//  };
-//  return highscores;
-//}
-//
-//export function getBadges(waves, submissions) {
-//  let badges = {
-//    "Debug Dingos (DED)": ["cheetah", "thomas"],
-//    "Backprop Bandits (BAB)": ["locusta"]
-//  };
-//  return badges;
-//}
-//
-//export function getRanking(waves, submissions) {
-//  let ranking = [
-//    ["Sigmoid Sniffers (SIS)", 3563.96],
-//    ["Backprop Bandits (BAB)", 3051.62],
-//    ["Debug Dingos (DED)", 3005.39],
-//    ["Botnet Busters (BOB)", 2947.38],
-//    ["Neural Ninjas (NEN)", 2276.51],
-//    ["Hackintosh Heros (HAH)", 1659.03]
-//  ];
-//  return ranking;
-//}
-//
-//export function getRates(waves, submissions) {
-//  const rates = {
-//    "Sigmoid Sniffers (SIS)": { overallRate: 3.96 },
-//    "Backprop Bandits (BAB)": { overallRate: 1.62 },
-//    "Debug Dingos (DED)": { overallRate: 5.39 },
-//    "Botnet Busters (BOB)": { overallRate: 7.38 },
-//    "Neural Ninjas (NEN)": { overallRate: 6.51 },
-//    "Hackintosh Heros (HAH)": { overallRate: 9.03 }
-//  };
-//  return rates;
-//}
 
 export function getCurrentWave(waves) {
   // parse "dd/mm/yyyy hh:mm:ss" → Date
@@ -440,4 +529,431 @@ export function fromApiDate(dateStr) {
 
   // Construct local Date object (not UTC)
   return new Date(year, month - 1, day, hours, minutes, seconds);
+}
+
+//////////////
+/// Charts ///
+//////////////
+
+/*
+ * Compute dummy scores-over-time data for chart testing.  This helper returns
+ * a static time series for two example teams.  Each team’s entry is an
+ * array of objects with `time` (milliseconds since epoch) and `score`
+ * fields.  Initially this returns hard-coded values so the chart can
+ * render without relying on live data.  If waves and submissions data
+ * are provided, callers can replace this logic with a real calculation.
+ */
+export function computeChartScoresOverTime(waves, submissions, noIntervals = 20) {
+  /*
+   * Generate a time series of accumulated points for each team.  We sample
+   * the scoring function evenly across the entire contest duration from
+   * the earliest challenge start to the latest challenge end.  Points
+   * include both the continuous Formula‑1 weighted contribution and any
+   * one‑time badge bonuses earned by surpassing `badge_score`.  Badge
+   * points are credited from the moment they are earned onward.
+   */
+  // Collect all team names from submissions
+  const teamSet = new Set();
+  for (const challenge of Object.keys(submissions || {})) {
+    const teams = submissions[challenge] || {};
+    for (const team of Object.keys(teams)) {
+      teamSet.add(team);
+    }
+  }
+  // If there are no teams, return an empty result
+  if (teamSet.size === 0) {
+    return {};
+  }
+  // Determine overall start and end times across all challenges.
+  // minStart tracks the earliest challenge start; maxEnd tracks the latest challenge end.
+  let minStart = null;
+  let maxEnd = null;
+  for (const waveName of Object.keys(waves || {})) {
+    const wave = waves[waveName] || {};
+    for (const challenge of Object.keys(wave)) {
+      const cfg = wave[challenge];
+      if (!cfg || typeof cfg !== 'object') continue;
+      const cStart = parseDDMMYYYY_HHMMSS(cfg.start);
+      const cEnd = parseDDMMYYYY_HHMMSS(cfg.end);
+      if (!cStart || !cEnd) continue;
+      if (!minStart || cStart < minStart) {
+        minStart = new Date(cStart.getTime());
+      }
+      if (!maxEnd || cEnd > maxEnd) {
+        maxEnd = new Date(cEnd.getTime());
+      }
+    }
+  }
+  // If no valid window exists, return zeros at current time
+  if (!minStart || !maxEnd || minStart >= maxEnd) {
+    const nowMs = Date.now();
+    const result = {};
+    for (const team of teamSet) {
+      result[team] = [{ time: nowMs, score: 0 }];
+    }
+    return result;
+  }
+  // Clamp the chart end time to the current time.  This ensures that if the
+  // contest is still ongoing (now is before the last challenge end) the
+  // points reflect progress up to now rather than projecting through the
+  // entire challenge window.  Conversely, if now is after all challenges
+  // have ended, using the challenge end time has no effect because
+  // calcAllTicks clamps integration windows to each challenge’s end.
+  const nowMs = Date.now();
+  const effectiveEnd = new Date(Math.min(maxEnd.getTime(), nowMs));
+  // Precompute earliest badge achievement per team per challenge
+  const badgeEvents = {};
+  for (const waveName of Object.keys(waves || {})) {
+    const wave = waves[waveName] || {};
+    for (const challenge of Object.keys(wave)) {
+      const cfg = wave[challenge];
+      if (!cfg || typeof cfg !== 'object') continue;
+      const threshRaw = cfg.badge_score;
+      const pointsRaw = cfg.badge_points;
+      if (threshRaw === null || threshRaw === undefined) continue;
+      if (pointsRaw === null || pointsRaw === undefined) continue;
+      const threshold = Number(threshRaw);
+      const badgePts = Number(pointsRaw);
+      if (!isFinite(threshold) || !isFinite(badgePts)) continue;
+      const cStart = parseDDMMYYYY_HHMMSS(cfg.start);
+      const cEnd = parseDDMMYYYY_HHMMSS(cfg.end);
+      if (!cStart || !cEnd) continue;
+      const challSubs = (submissions && submissions[challenge]) || {};
+      for (const team of Object.keys(challSubs)) {
+        const subs = challSubs[team] || [];
+        let earliest = null;
+        for (const [tsStr, scoreRaw] of subs) {
+          const ts = parseDDMMYYYY_HHMMSS(tsStr);
+          if (!ts) continue;
+          const score = Number(scoreRaw);
+          if (ts >= cStart && ts <= cEnd && score >= threshold) {
+            if (!earliest || ts < earliest) {
+              earliest = new Date(ts.getTime());
+            }
+          }
+        }
+        if (earliest) {
+          if (!badgeEvents[team]) badgeEvents[team] = {};
+          if (!badgeEvents[team][challenge] || earliest < badgeEvents[team][challenge].ts) {
+            badgeEvents[team][challenge] = { ts: earliest, points: badgePts };
+          }
+        }
+      }
+    }
+  }
+  // Build result structure
+  const result = {};
+  for (const team of teamSet) {
+    result[team] = [];
+  }
+  const intervals = Math.max(1, Math.floor(noIntervals));
+  const startMs = minStart.getTime();
+  // Use the clamped end time computed above
+  const effectiveEndMs = effectiveEnd.getTime();
+  // If there is only one interval we ignore the denominator to avoid division by zero.
+  const step = (effectiveEndMs - startMs) / ((intervals - 1) || 1);
+  // Accumulated badge bonus per team
+  const cumBonus = {};
+  for (const team of teamSet) {
+    cumBonus[team] = 0;
+  }
+  // For efficient awarding, prepare a sorted queue per team
+  const badgeQueue = {};
+  for (const team of teamSet) {
+    const arr = [];
+    if (badgeEvents[team]) {
+      for (const ch of Object.keys(badgeEvents[team])) {
+        const ev = badgeEvents[team][ch];
+        arr.push({ ts: ev.ts.getTime(), points: ev.points });
+      }
+      arr.sort((a, b) => a.ts - b.ts);
+    }
+    badgeQueue[team] = arr;
+  }
+  // Iterate through sample times
+  for (let i = 0; i < intervals; i++) {
+    // For the last sample use the effective end time exactly; otherwise compute evenly spaced times.
+    const tMs = i === intervals - 1 ? effectiveEndMs : Math.round(startMs + step * i);
+    const tDate = new Date(tMs);
+    // Calculate base ticks and convert to points
+    const ticks = calcAllTicks(waves, submissions, null, tDate);
+    const basePoints = {};
+    for (const [team, tickCount] of Object.entries(ticks)) {
+      basePoints[team] = tickCount / 3600;
+    }
+    // Award badges whose timestamp is <= current sample time
+    for (const team of teamSet) {
+      const q = badgeQueue[team];
+      while (q && q.length && q[0].ts <= tMs) {
+        const ev = q.shift();
+        cumBonus[team] += ev.points;
+      }
+    }
+    // Write combined score to result
+    for (const team of teamSet) {
+      const pts = (basePoints[team] || 0) + cumBonus[team];
+      result[team].push({ time: tMs, score: pts });
+    }
+  }
+  return result;
+
+}
+
+/*
+ * Compute annotation timestamps for charting wave boundaries.  This helper
+ * examines each wave, determines the earliest start among its challenges,
+ * sorts these start times, and returns all but the earliest one.  The
+ * returned values are millisecond timestamps suitable for drawing
+ * vertical lines on a timeline.  Omitting the earliest start prevents a
+ * redundant line at the chart origin.
+ */
+export function computeWaveStartTimes(waves) {
+  /*
+   * Derive annotation timestamps from the waves metadata.  For each wave,
+   * determine the earliest challenge start time and collect these times.
+   * Sort them ascending and drop the first (earliest) to avoid drawing
+   * a line at the very start of the chart.  Return the remaining times
+   * as milliseconds since epoch.
+   */
+  const starts = [];
+  for (const waveName of Object.keys(waves || {})) {
+    const wave = waves[waveName] || {};
+    let earliest = null;
+    for (const challenge of Object.keys(wave)) {
+      const cfg = wave[challenge];
+      if (!cfg || typeof cfg !== 'object') continue;
+      const s = parseDDMMYYYY_HHMMSS(cfg.start);
+      if (!s) continue;
+      if (!earliest || s < earliest) {
+        earliest = new Date(s.getTime());
+      }
+    }
+    if (earliest) {
+      starts.push(earliest.getTime());
+    }
+  }
+  starts.sort((a, b) => a - b);
+  if (starts.length > 0) {
+    starts.shift();
+  }
+  return starts;
+}
+
+export function computeChallengeLeads(waves, submissions) {
+  // Dummy notable events.  Each entry marks a time at which a team
+  // temporarily takes the lead in a challenge.  The challenge ID strings
+  // correspond to keys in the symbols map (e.g. 'cheetah', 'miami').
+  const events = [
+    [ new Date('2025-04-02T00:00:00Z'), 'Alpha Team (ALP)', 'cheetah' ],
+    [ new Date('2025-04-03T00:00:00Z'), 'Bravo Team (BRV)', 'miami' ],
+  ];
+
+  return [];
+}
+
+export function getChallengeScoresOverTime(waves, submissions) {
+  return {
+    wave_1: {
+      challenges: {
+        Wave1Challenge1: {
+          "Atlas (ATL)": [
+            ["2025-10-10T08:00:00Z", 0.95],
+            ["2025-10-12T09:00:00Z", 0.82],
+            ["2025-10-14T10:30:00Z", 0.75],
+            ["2025-10-16T12:00:00Z", 0.68],
+            ["2025-10-18T15:00:00Z", 0.63]
+          ],
+          "Blizzard (BLZ)": [
+            ["2025-10-11T09:00:00Z", 0.93],
+            ["2025-10-13T11:15:00Z", 0.79],
+            ["2025-10-15T13:45:00Z", 0.70],
+            ["2025-10-17T14:10:00Z", 0.65],
+            ["2025-10-19T10:30:00Z", 0.61]
+          ],
+          "Comet (CMT)": [
+            ["2025-10-09T08:30:00Z", 1.01],
+            ["2025-10-11T10:30:00Z", 0.88],
+            ["2025-10-13T12:00:00Z", 0.80],
+            ["2025-10-15T09:30:00Z", 0.73],
+            ["2025-10-17T11:45:00Z", 0.67]
+          ]
+        },
+        Wave1Challenge2: {
+          "Orion (ORN)": [
+            ["2025-10-10T07:00:00Z", 0.40],
+            ["2025-10-12T08:30:00Z", 0.30],
+            ["2025-10-14T09:45:00Z", 0.25],
+            ["2025-10-16T11:00:00Z", 0.20],
+            ["2025-10-18T13:15:00Z", 0.18]
+          ],
+          "Nebula (NBL)": [
+            ["2025-10-09T09:00:00Z", 0.38],
+            ["2025-10-11T10:00:00Z", 0.29],
+            ["2025-10-13T11:30:00Z", 0.22],
+            ["2025-10-15T13:00:00Z", 0.19],
+            ["2025-10-17T14:30:00Z", 0.16]
+          ],
+          "Phoenix (PHX)": [
+            ["2025-10-10T08:00:00Z", 0.45],
+            ["2025-10-12T09:30:00Z", 0.33],
+            ["2025-10-14T11:00:00Z", 0.27],
+            ["2025-10-16T12:30:00Z", 0.22],
+            ["2025-10-18T14:00:00Z", 0.20]
+          ]
+        },
+        Wave1Challenge3: {
+          "Hydra (HYD)": [
+            ["2025-10-10T09:00:00Z", 0.83],
+            ["2025-10-12T10:30:00Z", 0.76],
+            ["2025-10-14T11:45:00Z", 0.71],
+            ["2025-10-16T14:00:00Z", 0.68]
+          ],
+          "Zephyr (ZPH)": [
+            ["2025-10-11T07:15:00Z", 0.80],
+            ["2025-10-13T08:30:00Z", 0.74],
+            ["2025-10-15T10:45:00Z", 0.70],
+            ["2025-10-17T12:00:00Z", 0.67]
+          ],
+          "Titan (TTN)": [
+            ["2025-10-11T08:30:00Z", 0.22],
+            ["2025-10-13T09:30:00Z", 0.19],
+            ["2025-10-15T11:00:00Z", 0.17],
+            ["2025-10-17T13:30:00Z", 0.15]
+          ]
+        }
+      }
+    },
+    wave_2: {
+      challenges: {
+        Wave2Challenge1: {
+          "Aurora (AUR)": [
+            ["2025-10-12T07:00:00Z", 0.25],
+            ["2025-10-14T10:00:00Z", 0.21],
+            ["2025-10-16T12:00:00Z", 0.18],
+            ["2025-10-18T15:00:00Z", 0.16]
+          ],
+          "Pegasus (PGS)": [
+            ["2025-10-10T07:30:00Z", 0.33],
+            ["2025-10-12T09:00:00Z", 0.26],
+            ["2025-10-14T10:30:00Z", 0.22],
+            ["2025-10-16T12:00:00Z", 0.18]
+          ],
+          "Hydra (HYD)": [
+            ["2025-10-10T09:00:00Z", 0.83],
+            ["2025-10-12T10:30:00Z", 0.76],
+            ["2025-10-14T11:45:00Z", 0.71],
+            ["2025-10-16T14:00:00Z", 0.68]
+          ]
+        },
+        Wave2Challenge2: {
+          "Zephyr (ZPH)": [
+            ["2025-10-11T07:15:00Z", 0.80],
+            ["2025-10-13T08:30:00Z", 0.74],
+            ["2025-10-15T10:45:00Z", 0.70],
+            ["2025-10-17T12:00:00Z", 0.67]
+          ],
+          "Cyclone (CYC)": [
+            ["2025-10-10T09:00:00Z", 0.50],
+            ["2025-10-12T11:00:00Z", 0.43],
+            ["2025-10-14T12:30:00Z", 0.37],
+            ["2025-10-16T15:00:00Z", 0.33]
+          ],
+          "Kraken (KRK)": [
+            ["2025-10-09T08:00:00Z", 0.60],
+            ["2025-10-11T09:30:00Z", 0.52],
+            ["2025-10-13T11:00:00Z", 0.46],
+            ["2025-10-15T13:00:00Z", 0.40]
+          ]
+        },
+        Wave2Challenge3: {
+          "Phoenix (PHX)": [
+            ["2025-10-10T08:00:00Z", 0.45],
+            ["2025-10-12T09:30:00Z", 0.33],
+            ["2025-10-14T11:00:00Z", 0.27],
+            ["2025-10-16T12:30:00Z", 0.22],
+            ["2025-10-18T14:00:00Z", 0.20]
+          ],
+          "Nebula (NBL)": [
+            ["2025-10-09T09:00:00Z", 0.38],
+            ["2025-10-11T10:00:00Z", 0.29],
+            ["2025-10-13T11:30:00Z", 0.22],
+            ["2025-10-15T13:00:00Z", 0.19],
+            ["2025-10-17T14:30:00Z", 0.16]
+          ],
+          "Atlas (ATL)": [
+            ["2025-10-10T08:00:00Z", 0.95],
+            ["2025-10-12T09:00:00Z", 0.82],
+            ["2025-10-14T10:30:00Z", 0.75],
+            ["2025-10-16T12:00:00Z", 0.68],
+            ["2025-10-18T15:00:00Z", 0.63]
+          ]
+        }
+      }
+    },
+    wave_3: {
+      challenges: {
+        Wave3Challenge1: {
+          "Comet (CMT)": [
+            ["2025-10-09T08:30:00Z", 1.01],
+            ["2025-10-11T10:30:00Z", 0.88],
+            ["2025-10-13T12:00:00Z", 0.80],
+            ["2025-10-15T09:30:00Z", 0.73],
+            ["2025-10-17T11:45:00Z", 0.67]
+          ],
+          "Titan (TTN)": [
+            ["2025-10-11T08:30:00Z", 0.22],
+            ["2025-10-13T09:30:00Z", 0.19],
+            ["2025-10-15T11:00:00Z", 0.17],
+            ["2025-10-17T13:30:00Z", 0.15]
+          ],
+          "Zephyr (ZPH)": [
+            ["2025-10-11T07:15:00Z", 0.80],
+            ["2025-10-13T08:30:00Z", 0.74],
+            ["2025-10-15T10:45:00Z", 0.70],
+            ["2025-10-17T12:00:00Z", 0.67]
+          ]
+        },
+        Wave3Challenge2: {
+          "Hydra (HYD)": [
+            ["2025-10-10T09:00:00Z", 0.83],
+            ["2025-10-12T10:30:00Z", 0.76],
+            ["2025-10-14T11:45:00Z", 0.71],
+            ["2025-10-16T14:00:00Z", 0.68]
+          ],
+          "Aurora (AUR)": [
+            ["2025-10-12T07:00:00Z", 0.25],
+            ["2025-10-14T10:00:00Z", 0.21],
+            ["2025-10-16T12:00:00Z", 0.18],
+            ["2025-10-18T15:00:00Z", 0.16]
+          ],
+          "Nebula (NBL)": [
+            ["2025-10-09T09:00:00Z", 0.38],
+            ["2025-10-11T10:00:00Z", 0.29],
+            ["2025-10-13T11:30:00Z", 0.22],
+            ["2025-10-15T13:00:00Z", 0.19]
+          ]
+        },
+        Wave3Challenge3: {
+          "Blizzard (BLZ)": [
+            ["2025-10-11T09:00:00Z", 0.93],
+            ["2025-10-13T11:15:00Z", 0.79],
+            ["2025-10-15T13:45:00Z", 0.70],
+            ["2025-10-17T14:10:00Z", 0.65]
+          ],
+          "Orion (ORN)": [
+            ["2025-10-10T07:00:00Z", 0.40],
+            ["2025-10-12T08:30:00Z", 0.30],
+            ["2025-10-14T09:45:00Z", 0.25],
+            ["2025-10-16T11:00:00Z", 0.20]
+          ],
+          "Phoenix (PHX)": [
+            ["2025-10-10T08:00:00Z", 0.45],
+            ["2025-10-12T09:30:00Z", 0.33],
+            ["2025-10-14T11:00:00Z", 0.27],
+            ["2025-10-16T12:30:00Z", 0.22]
+          ]
+        }
+      }
+    }
+  };
 }

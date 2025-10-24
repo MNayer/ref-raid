@@ -68,6 +68,8 @@ section.section .container {
   bottom: 100%; /* Show above the badge */
   left: 50%;
   transform: translateX(-50%) translateY(-10px);
+
+  width: 400px;
 }
 
 .custom-tooltip-container:hover .custom-tooltip {
