@@ -46,3 +46,64 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 });
+
+// CHALLENGES
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('challenges');
+  if (!root) return;
+
+  // wave nav (scoped)
+  const links = Array.from(root.querySelectorAll('[id^="challenges-wave-link-"]'));
+  const panels = Array.from(root.querySelectorAll('[id^="challenges-wave-panel-"]'));
+
+  function activateWave(idx) {
+    // reset links
+    links.forEach(link => {
+      const num = link.dataset.waveidx;
+      link.classList.remove('is-current');
+      link.textContent = num;
+    });
+
+    // reset panels
+    panels.forEach(panel => panel.classList.remove('is-active'));
+
+    // activate selected
+    const currentLink = root.querySelector(`#challenges-wave-link-${idx}`);
+    const currentPanel = root.querySelector(`#challenges-wave-panel-${idx}`);
+
+    if (currentLink) {
+      currentLink.classList.add('is-current');
+      currentLink.textContent = `Wave ${idx}`;
+    }
+    if (currentPanel) {
+      currentPanel.classList.add('is-active');
+    }
+  }
+
+  // listeners for wave links
+  links.forEach(link => {
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      if (link.classList.contains('is-disabled')) return;
+      activateWave(link.dataset.waveidx);
+    });
+  });
+
+  // per-wave tabs (scoped within each panel)
+  panels.forEach(panel => {
+    const tabs = Array.from(panel.querySelectorAll('.challenges-tabs ul li'));
+    const challengePanels = Array.from(panel.querySelectorAll('.challenge-content'));
+
+    function activateTab(challengeIdx) {
+      tabs.forEach(t => t.classList.toggle('is-active', t.dataset.challengeidx === challengeIdx));
+      challengePanels.forEach(p => p.classList.toggle('is-active', p.dataset.challengeidx === challengeIdx));
+    }
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', e => {
+        e.preventDefault();
+        activateTab(tab.dataset.challengeidx);
+      });
+    });
+  });
+});
