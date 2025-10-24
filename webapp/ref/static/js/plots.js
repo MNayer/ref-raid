@@ -205,13 +205,13 @@ function renderChallengePlot(challenge, data, plot_id, challengeInfo = {}) {
 
   // Calculate the running high‑score series
   const bestScores = calcChallengeBestScores(data);
-  if (bestScores.length > 0) {
+  if (bestScores.length > 1) {
     const [, currentBestScore, currentBestTeam] = bestScores[bestScores.length - 1];
     bestScores.push([new Date(), currentBestScore, currentBestTeam]);
     datasets.push({
       type: 'line',
       label: 'Highscore',
-      data: bestScores.map(([time, score]) => ({ x: utils.fromApiDate(time), y: score })),
+      data: bestScores.map(([time, score]) => ({ x: time, y: score })),
       fill: false,
       pointStyle: 'rect',
       pointBorderColor: 'hsl(0, 0%, 70%)',
@@ -236,8 +236,35 @@ function renderChallengePlot(challenge, data, plot_id, challengeInfo = {}) {
       type: 'line',
       label: 'Baseline',
       data: [
-        { x: utils.fromApiDate(firstTime), y: baseline },
-        { x: new Date(Math.min(new Date().getTime(), new Date(challengeInfo.end).getTime())), y: baseline },
+        { x: firstTime, y: baseline },
+        { x: new Date(Math.min(new Date().getTime(), utils.fromApiDate(challengeInfo.end).getTime())), y: baseline },
+      ],
+      fill: false,
+      pointStyle: 'rect',
+      pointBorderColor: 'hsl(190, 60%, 70%)',
+      pointBackgroundColor: 'hsl(190, 60%, 70%)',
+      pointRadius: 0,
+      borderColor: 'hsl(190, 60%, 70%)',
+      segment: {
+        borderColor: 'hsl(190, 60%, 70%)',
+        borderDash: [8, 8],
+        borderWidth: 1,
+      },
+    });
+  }
+
+  // Draw a badge line if a badge is provided in challengeInfo
+  const badge_score = typeof challengeInfo.badge_score === 'number' ? challengeInfo.badge_score : null;
+  if (badge_score !== null) {
+    const firstTime = bestScores.length > 0
+      ? bestScores[0][0]
+      : (challengeInfo.start ? fromApiDate(challengeInfo.start) : new Date());
+    datasets.push({
+      type: 'line',
+      label: 'Badge',
+      data: [
+        { x: firstTime, y: badge_score },
+        { x: new Date(Math.min(new Date().getTime(), utils.fromApiDate(challengeInfo.end).getTime())), y: badge_score },
       ],
       fill: false,
       pointStyle: 'rect',
@@ -248,7 +275,7 @@ function renderChallengePlot(challenge, data, plot_id, challengeInfo = {}) {
       segment: {
         borderColor: 'hsl(0, 60%, 70%)',
         borderDash: [8, 8],
-        borderWidth: 1,
+        borderWidth: 1
       },
     });
   }
@@ -283,6 +310,7 @@ function renderChallengePlot(challenge, data, plot_id, challengeInfo = {}) {
             padding: 20,
             color: '#ACB1BE',
             font: { size: 14 },
+            filter: (item) => item.text !== 'Highscore',
           },
         },
       },
