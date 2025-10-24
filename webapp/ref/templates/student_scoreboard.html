@@ -8,8 +8,15 @@
     <link rel="stylesheet" href="/static/css/bulma.min.css">
     <link rel="stylesheet" href="/static/css/custom.css">
     <link rel="shortcut icon" href="/static/favicon.ico">
+
     <script type="module" src="/static/js/scoreboard.js"></script>
     <script src="/static/js/navigation.js" defer></script>
+
+    <script src="/static/js/chartjs/chart.js"></script>
+    <script src="/static/js/chartjs/chartjs-plugin-annotation@2.1.1.js"></script>
+    <script src="/static/js/chartjs/moment.min.js"></script>
+    <script src="/static/js/chartjs/chartjs-adapter-moment.min.js"></script>
+
 <style>
       .pagination-link.is-current {
         border-color: #CACDD6 !important; 
@@ -170,19 +177,93 @@
       </div>
     </div>
 
+    <!-- points chart -->
+    <div class="card">
+        <div class="block"
+             style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <p class="mt-4 title is-size-4 titlefont">Points</p>
+      </div>
+      <div style="position: relative; min-height: 440px; max-height: 440px;">
+          <canvas id="scoreChart"></canvas>
+      </div>
+    </div>
+
+    <!-- challenge plot -->
+    <div class="card" id="challenges">
+      <div class="block"
+          style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <p class="mt-4 title is-size-4 titlefont">Challenges</p>
+
+        <nav class="pagination" role="navigation" id="challenges-waves">
+          <ul class="pagination-list">
+            {% for wave_idx in [1, 2, 3] %}
+              <li>
+                <a id="challenges-wave-link-{{ wave_idx }}"
+                  data-waveidx="{{ wave_idx }}"
+                  class="pagination-link {% if wave_idx == 1 %}is-current{% else %}is-disabled{% endif %}">
+                  {% if wave_idx == 1 %}Wave {% endif %}{{ wave_idx }}
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </nav>
+      </div>
+
+      {% for wave_idx in [1, 2, 3] %}
+        <div
+          id="challenges-wave-panel-{{ wave_idx }}"
+          data-waveidx="{{ wave_idx }}"
+          class="challenges-content{% if wave_idx == 1 %} is-active{% endif %}"
+          style="margin-top: -1rem;">
+
+          <div class="tabs is-boxed challenges-tabs">
+            <ul>
+              {% for challenge_idx in [1, 2, 3] %}
+                <li data-waveidx="{{ wave_idx }}"
+                    data-challengeidx="{{ challenge_idx }}"
+                    class="{% if loop.index == 1 %}is-active{% endif %}">
+                  <a style="text-transform: capitalize;" id="PlotNameWave{{ wave_idx }}Challenge{{ challenge_idx }}">Challenge {{ challenge_idx }}</a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+
+          {% for challenge_idx in [1, 2, 3] %}
+            <div data-waveidx="{{ wave_idx }}"
+                data-challengeidx="{{ challenge_idx }}"
+                class="challenge-content{% if loop.index == 1 %} is-active{% endif %}">
+              <div style="position: relative; min-height: 440px; max-height: 440px; margin-top: -1rem;">
+                <canvas id="PlotWave{{ wave_idx }}Challenge{{ challenge_idx }}"></canvas>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <!-- timeline chart -->
+    <!-- <div class="card">
+        <div class="block"
+             style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+        <p class="mt-4 title is-size-4 titlefont">Timeline</p>
+      </div>
+      <div style="position: relative; min-height: 440px; max-height: 440px;">
+          <canvas id="fractionalScoreChart"></canvas>
+      </div>
+    </div> -->
+
   </div>
   </section>
   <script>
-    // const font = new FontFace('Sixtyfour', 'url(/static/fonts/sixtyfour.ttf)');
-    // font.load().then(function(loadedFont) {
-    //   document.fonts.add(loadedFont);
-    //   Chart.defaults.font.family = 'Sixtyfour';
-    //   updateAll();
-    // })
+    const font = new FontFace('Sixtyfour', 'url(/static/fonts/sixtyfour.ttf)');
+    font.load().then(function(loadedFont) {
+      document.fonts.add(loadedFont);
+      Chart.defaults.font.family = 'Sixtyfour';
+    })
     window.addEventListener('DOMContentLoaded', () => {
       updateAll(true);
       updateCountdown();
-      setInterval(updateAll, 1000);
+      setInterval(updateAll, 5000);
       setInterval(updateCountdown, 500);
     });
   </script>
