@@ -142,4 +142,7 @@ COPY ref-utils /home/ref-utils
 RUN cd /home/ref-utils && \
     python3 -m pip install --break-system-packages .
 
+# Install common RAID dependencies
+RUN python3 -m pip install --break-system-packages scikit-learn tqdm torch transformers nltk pandas
+
 RUN rm -rf /tmp/*
